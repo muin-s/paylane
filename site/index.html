@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>paylane · payments that survive retries</title>
+  <meta name="description" content="A payments core in Go: double-entry ledger, idempotency keys, transactional outbox and webhook retries, tested by a fault-injection simulator that runs live in your browser.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="./">paylane</a>
+    <nav>
+      <a href="#how">How it works</a>
+      <a href="https://github.com/muin-s/paylane">Source</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="intro">
+      <h1>Break the network. Keep the money right.</h1>
+      <p class="lede">paylane is a payments core in Go. Set how unreliable the world is, press run, and the real engine, compiled to WebAssembly, processes hundreds of payments in your browser while responses get lost, retries pile up and the merchant's webhook endpoint goes down. Then it proves nothing was charged twice.</p>
+    </section>
+
+    <section class="lab" aria-label="Simulation">
+      <form class="controls" id="controls">
+        <h2>The world</h2>
+        <label class="slider">
+          <span>Responses lost on the way back <output for="lost_response"></output></span>
+          <input type="range" id="lost_response" min="0" max="0.9" step="0.05" value="0.2">
+        </label>
+        <label class="slider">
+          <span>Webhook deliveries that fail <output for="webhook_failure"></output></span>
+          <input type="range" id="webhook_failure" min="0" max="1" step="0.05" value="0.15">
+        </label>
+        <label class="slider">
+          <span>Webhook acks lost after processing <output for="lost_ack"></output></span>
+          <input type="range" id="lost_ack" min="0" max="0.9" step="0.05" value="0.1">
+        </label>
+        <label class="slider">
+          <span>Merchant endpoint outage <output for="outage_minutes"></output></span>
+          <input type="range" id="outage_minutes" min="0" max="240" step="5" value="20">
+        </label>
+        <div class="row">
+          <label class="num"><span>Operations</span><input type="number" id="operations" min="1" max="20000" value="400"></label>
+          <label class="num"><span>Merchants</span><input type="number" id="merchants" min="1" max="50" value="3"></label>
+          <label class="num"><span>Seed</span><input type="number" id="seed" value="1"></label>
+        </div>
+        <div class="actions">
+          <button type="submit" id="run" disabled>Loading engine…</button>
+          <button type="button" id="shuffle" class="ghost">New seed</button>
+        </div>
+        <p class="hint">Same seed, same run: any failure can be replayed exactly.</p>
+      </form>
+
+      <div class="results" id="results" aria-live="polite">
+        <div class="verdict" id="verdict">
+          <p class="verdict-title">Waiting for the first run</p>
+          <p class="verdict-sub">The engine loads in a second.</p>
+        </div>
+        <ul class="checks" id="checks"></ul>
+        <dl class="stats" id="stats"></dl>
+        <div class="split">
+          <div>
+            <h3>Ledger</h3>
+            <table class="ledger" id="ledger">
+              <thead><tr><th scope="col">Account</th><th scope="col">Debit</th><th scope="col">Credit</th></tr></thead>
+              <tbody></tbody>
+              <tfoot><tr><th scope="row">Sum</th><td colspan="2" id="ledger-sum"></td></tr></tfoot>
+            </table>
+          </div>
+          <div>
+            <h3>What happened</h3>
+            <ol class="log" id="log"></ol>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="how" id="how">
+      <h2>How it works</h2>
+      <div class="how-grid">
+        <article>
+          <h3>Double-entry ledger</h3>
+          <p>Every money movement is a set of entries that sums to zero, in integer paise. A capture of ₹500 at 2% debits the processor ₹500 and credits the merchant ₹490 and fees ₹10. The journal can be replayed to rebuild every balance.</p>
+        </article>
+        <article>
+          <h3>Idempotency keys</h3>
+          <p>Each write carries a key. A retry with the same key gets the stored answer, success or failure, instead of running again. Reusing a key with different parameters is rejected. Keys are scoped per merchant.</p>
+        </article>
+        <article>
+          <h3>Transactional outbox</h3>
+          <p>The ledger entry, the webhook event and the idempotency record commit together, so an event is never lost and never sent for something that did not happen.</p>
+        </article>
+        <article>
+          <h3>Retries with backoff</h3>
+          <p>Webhooks are delivered at least once, retried with exponential backoff and full jitter, and dead-lettered after 15 tries. The receiver dedupes by event ID, so each event is processed exactly once.</p>
+        </article>
+      </div>
+      <p class="api-note">The same engine runs as an HTTP API (<code>POST /v1/payments</code> with an <code>Idempotency-Key</code> header, like Stripe's). Code, tests and the API are on <a href="https://github.com/muin-s/paylane">GitHub</a>.</p>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p>Built by <a href="https://muin-s.github.io">Muin Sayyad</a>. Go, compiled to WebAssembly, no server.</p>
+  </footer>
+
+  <noscript><p class="noscript">The simulator needs JavaScript and WebAssembly.</p></noscript>
+  <script src="wasm_exec.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
